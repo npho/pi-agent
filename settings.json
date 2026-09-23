@@ -1,5 +1,5 @@
 {
-  "lastChangelogVersion": "0.85.1",
+  "lastChangelogVersion": "0.87.1",
   "theme": "system-light/system-dark",
   "defaultProvider": "openai-codex",
   "defaultModel": "gpt-5.6-terra",
@@ -54,9 +54,9 @@
     "~/.pi/agent/extensions/tillicum/sinfo.ts"
   ],
   "enabledModels": [
+    "openai-codex/gpt-6-luna",
     "openai-codex/gpt-5.6-terra",
-    "openai-codex/gpt-5.6-luna",
-    "openai-codex/gpt-5.6-sol",
+    "openai-codex/gpt-6-sol",
     "openai-codex/gpt-6-astra"
   ],
   "showHardwareCursor": true,
@@ -67,9 +67,9 @@
   "defaultProjectTrust": "ask",
   "packages": [
     "npm:pi-mcp-adapter",
-    "ssh://git@github.com/earendil-works/pi-transcribe",
     "npm:pi-subagents",
-    "npm:pi-web-access"
+    "npm:pi-web-access",
+    "npm:@earendil-works/pi-voice"
   ],
   "hideThinkingBlock": false
 }
