@@ -25,11 +25,11 @@
         "thinking": "medium"
       },
       "oracle": {
-        "model": "openai-codex/gpt-5.6-sol",
+        "model": "openai-codex/gpt-6-sol",
         "thinking": "medium"
       },
       "researcher": {
-        "model": "openai-codex/gpt-5.6-luna",
+        "model": "openai-codex/gpt-6-luna",
         "thinking": "medium"
       },
       "reviewer": {
@@ -37,7 +37,7 @@
         "thinking": "high"
       },
       "scout": {
-        "model": "openai-codex/gpt-5.6-luna",
+        "model": "openai-codex/gpt-6-luna",
         "thinking": "low"
       },
       "worker": {
@@ -71,5 +71,5 @@
     "npm:pi-web-access",
     "npm:@earendil-works/pi-voice"
   ],
-  "hideThinkingBlock": false
+  "hideThinkingBlock": true
 }
