@@ -14,12 +14,13 @@ type RateLimitSnapshot = {
   secondary?: RateLimitWindow;
 };
 
-// Claude Opus 4 pricing per million tokens (fallback for local/free models)
+// Claude Opus 5.5 standard API pricing per million tokens, used for estimates
+// when the provider does not report an actual per-token cost.
 const OPUS_COSTS = {
-  input: 5,           // $5.00 per 1M input tokens
-  output: 25,         // $25.00 per 1M output tokens
-  cacheRead: 0.5,     // $0.50 per 1M cache read tokens
-  cacheWrite: 6.25,   // $6.25 per 1M cache write tokens
+  input: 4,         // $4.00 per 1M input tokens
+  output: 20,       // $20.00 per 1M output tokens
+  cacheRead: 0.2,   // $0.20 per 1M cache-read tokens
+  cacheWrite: 5,    // $5.00 per 1M 5-minute cache-write tokens
 };
 
 /** Calculate Opus-equivalent cost from token counts */
@@ -109,6 +110,16 @@ function formatTokens(count: number): string {
   return `${Math.round(count / 1000000)}M`;
 }
 
+function formatContextWindow(count: number): string {
+  if (count < 1000) return count.toString();
+  if (count < 10000) return `${(count / 1000).toFixed(1)}K`;
+  if (count < 1000000) return `${Math.round(count / 1000)}K`;
+  if (count < 10000000) return `${(count / 1000000).toFixed(1)}M`;
+  if (count < 1000000000) return `${Math.round(count / 1000000)}M`;
+  if (count < 10000000000) return `${(count / 1000000000).toFixed(1)}G`;
+  return `${Math.round(count / 1000000000)}G`;
+}
+
 function formatCwd(cwd: string, home: string | undefined): string {
   if (!home) return cwd;
   const resolvedCwd = resolve(cwd);
@@ -192,14 +203,20 @@ function rgbForRemainingPercent(remainingPercent: number): { r: number; g: numbe
   return { r: Math.round(220 * (1 - local)), g: Math.round(150 + 30 * local), b: 0 };
 }
 
+function formatCostEstimate(cost: number): string {
+  const color = rgbForRemainingPercent(100 - Math.min(100, (cost / 10) * 100));
+  return `\x1b[1m\x1b[38;2;${color.r};${color.g};${color.b}m$${cost.toFixed(2)}\x1b[0m`;
+}
+
 type ResetWindowKind = "5h" | "1w";
 
 function resetKindForLabel(label: string): ResetWindowKind {
   return label === "1w" ? "1w" : "5h";
 }
 
-function resetFieldWidth(kind: ResetWindowKind): number {
-  return kind === "1w" ? 10 : 6;
+function resetFieldWidth(_kind: ResetWindowKind): number {
+  // The weekly reset can be days away; minute precision is not useful here.
+  return 6;
 }
 
 function formatRemainingPercentField(remainingPercent: number): string {
@@ -230,7 +247,7 @@ function formatResetCountdown(window: RateLimitWindow | undefined, kind: ResetWi
   if (kind === "5h") return `${hours}h ${minutes}m`;
 
   const days = Math.floor(totalMinutes / 1440);
-  return `${days}d ${hours}h ${minutes}m`;
+  return `${days}d ${hours}h`;
 }
 
 function formatResetCountdownField(window: RateLimitWindow | undefined, kind: ResetWindowKind): string {
@@ -274,13 +291,13 @@ function meter(remainingPercent: number): string {
 function badge(label: string, window: RateLimitWindow | undefined): string | undefined {
   if (!window) return undefined;
   const remainingPercent = Math.max(0, Math.min(100, 100 - window.usedPercent));
-  const remaining = `${Math.round(remainingPercent)}%`;
+  const remaining = `\x1b[1m${Math.round(remainingPercent)}%\x1b[22m`;
   const reset = formatResetCountdown(window, resetKindForLabel(label));
   return reset ? `${remaining} ${meter(remainingPercent)} ${reset}` : `${remaining} ${meter(remainingPercent)}`;
 }
 
 function renderStatus(snapshot: RateLimitSnapshot): string | undefined {
-  return [badge("5h", snapshot.primary), badge("1w", snapshot.secondary)].filter(Boolean).join(" ") || undefined;
+  return [badge("5h", snapshot.primary), badge("1w", snapshot.secondary)].filter(Boolean).join(" │ ") || undefined;
 }
 
 function formatLimitLine(label: string, window: RateLimitWindow | undefined): string {
@@ -400,53 +417,45 @@ function installInlineFooter(ctx: any, getThinkingLevel: () => string) {
         if (sessionName) pwd = `${pwd} • ${sessionName}`;
 
         const statsParts: string[] = [];
-        if (totalInput) statsParts.push(theme.fg("dim", `↑${formatTokens(totalInput)}`));
-        if (totalOutput) statsParts.push(theme.fg("dim", `↓${formatTokens(totalOutput)}`));
-        if (SHOW_CACHE_STATS) {
-          if (totalCacheRead) statsParts.push(theme.fg("dim", `R${formatTokens(totalCacheRead)}`));
-          if (totalCacheWrite) statsParts.push(theme.fg("dim", `W${formatTokens(totalCacheWrite)}`));
-          if ((totalCacheRead > 0 || totalCacheWrite > 0) && latestCacheHitRate !== undefined) {
-            statsParts.push(theme.fg("dim", `CH${latestCacheHitRate.toFixed(1)}%`));
-          }
-        }
 
-        // Always show cost: use actual API cost if available, otherwise
-        // fall back to Opus-equivalent pricing for local/free models.
+        // Show the cost first, with the session's input and output totals it
+        // is derived from. Subscription models use the Opus-rate estimate;
+        // token-billed models prefer the provider's reported cost.
         const usingSubscription = model ? ctx.modelRegistry.isUsingOAuth?.(model) : false;
-        let costStr = "";
-        if (totalCost > 0) {
-          // Real API cost (Claude, OpenAI, etc.)
-          const displayedCost = Math.ceil(totalCost * 100 - Number.EPSILON) / 100;
-          costStr = `$${displayedCost.toFixed(2)}`;
-        } else if (totalInput || totalOutput || totalCacheRead || totalCacheWrite) {
-          // Local/free model: show Opus-equivalent cost
-          const opusCost = computeOpusCost(totalInput, totalOutput, totalCacheRead, totalCacheWrite);
-          costStr = `$${opusCost.toFixed(2)}`;
-        }
-        if (costStr || usingSubscription) {
-          statsParts.push(theme.fg("dim", costStr || "$0.00"));
+        if (model) {
+          const estimatedCost =
+            !usingSubscription && totalCost > 0
+              ? Math.ceil(totalCost * 100 - Number.EPSILON) / 100
+              : computeOpusCost(totalInput, totalOutput, totalCacheRead, totalCacheWrite);
+          const costDisplay = formatCostEstimate(estimatedCost);
+          const tokenDisplay = `[↑${formatTokens(totalInput)} ↓${formatTokens(totalOutput)}]`;
+          statsParts.push(`${costDisplay} ${tokenDisplay}`);
+
+          if (SHOW_CACHE_STATS && (totalCacheRead || totalCacheWrite) && latestCacheHitRate !== undefined) {
+            statsParts.push(theme.fg("dim", `R${formatTokens(totalCacheRead)} W${formatTokens(totalCacheWrite)} CH${latestCacheHitRate.toFixed(1)}%`));
+          }
         }
 
         const contextUsage = ctx.getContextUsage?.();
         const contextWindow = contextUsage?.contextWindow ?? model?.contextWindow ?? 0;
         const contextPercentValue = contextUsage?.percent ?? 0;
         const contextPercent = contextUsage?.percent !== null ? contextPercentValue.toFixed(1) : "?";
+        const contextWindowDisplay = `[${formatContextWindow(contextWindow)}]`;
+        const { r, g, b } = rgbForRemainingPercent(100 - contextPercentValue);
+        const contextColor = `\x1b[38;2;${r};${g};${b}m`;
         const contextDisplay =
-          contextPercent === "?" ? `?/${formatTokens(contextWindow)}` : `${contextPercent}%/${formatTokens(contextWindow)}`;
-        if (contextPercentValue > 90) {
-          statsParts.push(theme.fg("error", contextDisplay));
-        } else if (contextPercentValue > 70) {
-          statsParts.push(theme.fg("warning", contextDisplay));
-        } else {
-          statsParts.push(theme.fg("dim", contextDisplay));
-        }
+          contextPercent === "?"
+            ? `${contextColor}? ${contextWindowDisplay}\x1b[0m`
+            : `${contextColor}\x1b[1m${contextPercent}%\x1b[22m\x1b[39m ${contextWindowDisplay}\x1b[0m`;
+        statsParts.push(contextDisplay);
 
         if (model && isOpenAICodexModel(model) && latestSnapshot) {
           const status = renderStatus(latestSnapshot);
           if (status) statsParts.push(status);
         }
 
-        let statsLeft = statsParts.join(" ");
+        const sectionSeparator = theme.fg("dim", " │ ");
+        let statsLeft = statsParts.join(sectionSeparator);
         let statsLeftWidth = visibleWidth(statsLeft);
         if (statsLeftWidth > width) {
           statsLeft = truncateToWidth(statsLeft, width, "...");
