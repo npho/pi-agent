@@ -513,7 +513,11 @@ export default function openaiTokenLimits(pi: ExtensionAPI) {
 
   pi.registerCommand("status", {
     description: "Show OpenAI Codex token limit status",
-    handler: async (_args, ctx) => {
+    handler: async (args, ctx) => {
+      if (args.trim()) {
+        ctx.ui.notify("Codex limits:\n/status — show token-limit status\n/status help — show this help\n/openai-limits-debug — show diagnostic details", "info");
+        return;
+      }
       updateStatus(ctx);
 
       const model = asModel(ctx.model) ?? lastModel;
@@ -586,7 +590,11 @@ export default function openaiTokenLimits(pi: ExtensionAPI) {
 
   pi.registerCommand("openai-limits-debug", {
     description: "Show OpenAI Codex token-limit extension diagnostics",
-    handler: async (_args, ctx) => {
+    handler: async (args, ctx) => {
+      if (args.trim()) {
+        ctx.ui.notify("Codex diagnostics:\n/openai-limits-debug — show token-limit diagnostics\n/openai-limits-debug help — show this help\n/status — show the status panel", "info");
+        return;
+      }
       updateStatus(ctx);
       ctx.ui.notify(
         [

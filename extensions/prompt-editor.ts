@@ -163,7 +163,12 @@ export default function (pi: ExtensionAPI) {
   pi.registerCommand("suggestion", {
     description: "Toggle ghost suggestions, or show usage with /suggestion stats",
     handler: async (args, ctx) => {
-      if (args.trim() === "stats") {
+      const sub = args.trim();
+      if (sub === "help" || (sub && sub !== "stats")) {
+        ctx.ui.notify("Ghost suggestions:\n/suggestion — toggle on or off (off by default)\n/suggestion stats — show request status and reported usage\n/suggestion help — show this help", "info");
+        return;
+      }
+      if (sub === "stats") {
         ctx.ui.notify(`Suggestions ${enabled ? "enabled" : "disabled"}; ${status}; cached suggestion: ${suggestion ? "yes" : "no"}. Completed responses: ${calls}; input ${input}, output ${output}, cache read ${cacheRead}, cache write ${cacheWrite}; reported $${cost.toFixed(6)} (this runtime; failed or cancelled requests may incur unreported usage).`, "info");
         return;
       }

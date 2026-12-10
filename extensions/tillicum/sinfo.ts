@@ -202,7 +202,11 @@ class HealthPanel {
 export default function (pi: ExtensionAPI) {
   pi.registerCommand("sinfo", {
     description: "Show Slurm GPU allocation and node health",
-    handler: async (_args, ctx) => {
+    handler: async (args, ctx) => {
+      if (args.trim()) {
+        ctx.ui.notify("Slurm GPU health:\n/sinfo — show GPU allocation and node health\n/sinfo help — show this help", "info");
+        return;
+      }
       if (ctx.mode !== "tui") {
         ctx.ui.notify("/sinfo requires interactive TUI mode", "error");
         return;

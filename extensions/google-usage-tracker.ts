@@ -107,7 +107,11 @@ export default function googleUsageTracker(pi: ExtensionAPI) {
 
   pi.registerCommand("google-usage", {
     description: "Display Google AI Studio API usage statistics",
-    handler: async (_args, ctx) => {
+    handler: async (args, ctx) => {
+      if (args.trim()) {
+        ctx.ui.notify("Google usage:\n/google-usage — show locally tracked Google usage\n/google-usage help — show this help", "info");
+        return;
+      }
       const now = Date.now();
       const log1m = requestLog.filter((r) => r.timestamp >= now - 60_000);
       const log24h = requestLog.filter((r) => r.timestamp >= now - 86_400_000);
