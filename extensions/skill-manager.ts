@@ -53,11 +53,11 @@ export default function (pi: ExtensionAPI) {
   pi.registerCommand("skill", {
     description: "Manage skills: /skill add <owner>/<repo>[/skill], /skill list, /skill remove <name>",
     getArgumentCompletions: (prefix) => {
-      const subs = ["add", "list", "remove"].filter((s) => s.startsWith(prefix));
+      const subs = ["add", "list", "remove", "help"].filter((s) => s.startsWith(prefix));
       return subs.length ? subs.map((v) => ({ value: v, label: v })) : null;
     },
     handler: async (args, ctx) => {
-      const [sub, target, name] = args.trim().split(/\s+/);
+      const [sub, target] = args.trim().split(/\s+/);
 
       if (sub === "add" && target?.includes("/")) {
         const parts = target.split("/");
@@ -90,7 +90,12 @@ export default function (pi: ExtensionAPI) {
         ctx.ui.notify(`Skills in ${SKILLS_DIR}:\n${list}`, "info");
         return;
       }
-      if (sub === "remove" && name) {
+      if (sub === "remove" && target) {
+        const name = target;
+        if (name === "." || name === ".." || name.includes("/") || name.includes("\\")) {
+          ctx.ui.notify("Invalid skill name", "error");
+          return;
+        }
         const p = path.join(SKILLS_DIR, name);
         if (fs.existsSync(p)) {
           fs.rmSync(p, { recursive: true, force: true });
@@ -100,7 +105,7 @@ export default function (pi: ExtensionAPI) {
         }
         return;
       }
-      ctx.ui.notify("Usage: /skill add <owner>/<repo>[/skill] | /skill list | /skill remove <name>", "info");
+      ctx.ui.notify("Skills:\n/skill add <owner>/<repo>[/skill] — install skills\n/skill list — list installed skills\n/skill remove <name> — remove a skill\n/skill help — show this help", "info");
     },
   });
 }
