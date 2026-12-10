@@ -3,7 +3,7 @@
   "backend": {
     "type": "transcribe-cpp"
   },
-  "shortcut": "ctrl+alt+z",
+  "shortcut": "ctrl+alt+q",
   "preferredLanguages": [
     "en"
   ],
