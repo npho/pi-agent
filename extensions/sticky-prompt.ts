@@ -33,16 +33,24 @@ export default function stickyPrompt(pi: ExtensionAPI) {
           const top = scroll.scrollTop;
           let position = parts[0].render(contentWidth).length + parts[1].render(contentWidth).length;
           let selected: string | undefined;
-          const midpoint = top + Math.ceil(scroll.viewportHeight / 2);
+          // The header itself reduces viewportHeight. Include its previously
+          // allocated height so showing it does not move the midpoint upward
+          // and immediately hide it again on the next status animation frame.
+          const headerBox = ui.currentLayout?.root?.children?.[0];
+          const headerHeight = headerBox?.component === header ? headerBox.rect.height : 0;
+          const midpoint = top + Math.ceil((scroll.viewportHeight + headerHeight) / 2);
           for (const child of chat.children) {
             if (position >= midpoint) break;
             const end = position + child.render(contentWidth).length;
             if (child instanceof UserMessageComponent) {
               const value = (child as any).text;
               if (position <= top && typeof value === "string") selected = value;
-              // A prompt in the upper half supplies enough context; don't crowd
-              // it with the previous response's sticky prompt.
-              if (end > top) return [];
+              // When scrolling up, keep an existing pin until the start of
+              // its inline prompt reaches the top of the transcript. When
+              // scrolling down, do not introduce a pin over a partly visible
+              // prompt: wait until that prompt has completely scrolled away.
+              // This hysteresis avoids a duplicate or jump at the boundary.
+              if (end > top && (position >= top || headerHeight === 0)) return [];
             }
             position = end;
           }
@@ -53,9 +61,9 @@ export default function stickyPrompt(pi: ExtensionAPI) {
             .replace(/\r\n?/g, "\n").replace(/\t/g, "    ")
             .replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g, " ");
           const wrapped = wrapTextWithAnsi(`❯ ${clean}`, Math.max(1, width));
-          const lines = wrapped.slice(0, 5);
-          if (wrapped.length > 5) {
-            lines[4] = truncateToWidth(lines[4], Math.max(0, width - 1), "") + "…";
+          const lines = wrapped.slice(0, 1);
+          if (wrapped.length > 1) {
+            lines[0] = truncateToWidth(lines[0], Math.max(0, width - 1), "") + "…";
           }
           return lines.map((line, index) => {
             const text = index === 0 && line.startsWith("❯ ")
