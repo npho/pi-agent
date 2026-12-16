@@ -1,6 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { AssistantMessageComponent, ToolExecutionComponent, keyHint } from "@earendil-works/pi-coding-agent";
-import { Box, Container, Markdown, Spacer, Text, truncateToWidth, visibleWidth, type Component } from "@earendil-works/pi-tui";
+import { Box, Container, Markdown, Spacer, Text, truncateToWidth, visibleWidth, type Component, type TuiMouseEvent, type TuiMouseEventResult } from "@earendil-works/pi-tui";
 
 type Theme = {
   name?: string;
@@ -34,7 +34,11 @@ type AssistantRendererInternals = {
 type ToolExecutionInternals = {
   toolCallId: string;
   expanded: boolean;
+  result?: unknown;
+  ui?: { requestRender(): void };
+  setExpanded(value: boolean): void;
   render(width: number): string[];
+  handleMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined;
   [key: symbol]: unknown;
 };
 
@@ -42,6 +46,8 @@ const ORIGINAL_ASSISTANT_UPDATE = Symbol.for("assistant-thinking-metadata.origin
 const ASSISTANT_RENDERER = Symbol.for("assistant-thinking-metadata.renderer");
 const ORIGINAL_TOOL_RENDER = Symbol.for("assistant-thinking-metadata.original-tool-render");
 const TOOL_RENDERER = Symbol.for("assistant-thinking-metadata.tool-renderer");
+const ORIGINAL_TOOL_MOUSE = Symbol.for("assistant-thinking-metadata.original-tool-mouse");
+const TOOL_MOUSE = Symbol.for("assistant-thinking-metadata.tool-mouse");
 
 let activeTheme: Theme | undefined;
 let currentTurnToolCalls: string[] = [];
@@ -267,6 +273,25 @@ function renderCompactTool(this: ToolExecutionInternals, width: number): string[
 function patchToolExecutionRenderer(): void {
   const prototype = ToolExecutionComponent.prototype as unknown as ToolExecutionInternals;
   prototype[TOOL_RENDERER] = renderCompactTool;
+  prototype[TOOL_MOUSE] = function (this: ToolExecutionInternals, event: TuiMouseEvent) {
+    if (!event.alt && !event.ctrl && !event.shift && event.button === "right" && this.result) {
+      if (event.type === "press") return { handled: true };
+      if (event.type === "click") {
+        this.setExpanded(!this.expanded);
+        this.ui?.requestRender();
+        return { handled: true };
+      }
+    }
+    const original = prototype[ORIGINAL_TOOL_MOUSE] as ((this: ToolExecutionInternals, event: TuiMouseEvent) => TuiMouseEventResult | undefined) | undefined;
+    return original?.call(this, event);
+  };
+  if (!prototype[ORIGINAL_TOOL_MOUSE]) {
+    prototype[ORIGINAL_TOOL_MOUSE] = prototype.handleMouse;
+    prototype.handleMouse = function (this: ToolExecutionInternals, event: TuiMouseEvent) {
+      const handler = prototype[TOOL_MOUSE] as ((this: ToolExecutionInternals, event: TuiMouseEvent) => TuiMouseEventResult | undefined) | undefined;
+      return handler?.call(this, event);
+    };
+  }
   if (prototype[ORIGINAL_TOOL_RENDER]) return;
 
   prototype[ORIGINAL_TOOL_RENDER] = prototype.render;
