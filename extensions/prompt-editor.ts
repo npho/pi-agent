@@ -9,8 +9,8 @@ const MAX_EXCHANGE_CHARS = 4000;
 const MAX_OUTPUT_TOKENS = 80;
 
 export default function (pi: ExtensionAPI) {
-  let enabled = false;
-  let status = "disabled by default";
+  let enabled = true;
+  let status = "waiting for the next completed response";
   let suggestion = "";
   let generation = 0;
   let controller: AbortController | undefined;
@@ -165,7 +165,7 @@ export default function (pi: ExtensionAPI) {
     handler: async (args, ctx) => {
       const sub = args.trim();
       if (sub === "help" || (sub && sub !== "stats")) {
-        ctx.ui.notify("Ghost suggestions:\n/suggestion — toggle on or off (off by default)\n/suggestion stats — show request status and reported usage\n/suggestion help — show this help", "info");
+        ctx.ui.notify("Ghost suggestions:\n/suggestion — toggle on or off (on by default)\n/suggestion stats — show request status and reported usage\n/suggestion help — show this help", "info");
         return;
       }
       if (sub === "stats") {
