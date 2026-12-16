@@ -33,24 +33,19 @@ export default function stickyPrompt(pi: ExtensionAPI) {
           const top = scroll.scrollTop;
           let position = parts[0].render(contentWidth).length + parts[1].render(contentWidth).length;
           let selected: string | undefined;
-          // The header itself reduces viewportHeight. Include its previously
-          // allocated height so showing it does not move the midpoint upward
-          // and immediately hide it again on the next status animation frame.
+          // Include the header's allocated height: hiding it reveals that
+          // much more transcript and must not make the pin oscillate.
           const headerBox = ui.currentLayout?.root?.children?.[0];
           const headerHeight = headerBox?.component === header ? headerBox.rect.height : 0;
-          const midpoint = top + Math.ceil((scroll.viewportHeight + headerHeight) / 2);
+          const bottom = top + scroll.viewportHeight + headerHeight;
           for (const child of chat.children) {
-            if (position >= midpoint) break;
+            if (position >= bottom) break;
             const end = position + child.render(contentWidth).length;
             if (child instanceof UserMessageComponent) {
               const value = (child as any).text;
               if (position <= top && typeof value === "string") selected = value;
-              // When scrolling up, keep an existing pin until the start of
-              // its inline prompt reaches the top of the transcript. When
-              // scrolling down, do not introduce a pin over a partly visible
-              // prompt: wait until that prompt has completely scrolled away.
-              // This hysteresis avoids a duplicate or jump at the boundary.
-              if (end > top && (position >= top || headerHeight === 0)) return [];
+              // An inline prompt anywhere in the visible chat takes priority.
+              if (end > top) return [];
             }
             position = end;
           }
