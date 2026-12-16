@@ -33,13 +33,18 @@ export default function stickyPrompt(pi: ExtensionAPI) {
           const top = scroll.scrollTop;
           let position = parts[0].render(contentWidth).length + parts[1].render(contentWidth).length;
           let selected: string | undefined;
+          const midpoint = top + Math.ceil(scroll.viewportHeight / 2);
           for (const child of chat.children) {
-            if (position > top) break;
+            if (position >= midpoint) break;
+            const end = position + child.render(contentWidth).length;
             if (child instanceof UserMessageComponent) {
               const value = (child as any).text;
-              if (typeof value === "string") selected = value;
+              if (position <= top && typeof value === "string") selected = value;
+              // A prompt in the upper half supplies enough context; don't crowd
+              // it with the previous response's sticky prompt.
+              if (end > top) return [];
             }
-            position += child.render(contentWidth).length;
+            position = end;
           }
           if (!selected) return [];
           // Preserve line breaks, but never pass terminal control sequences through.
