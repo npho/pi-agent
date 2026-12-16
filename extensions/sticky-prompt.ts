@@ -1,5 +1,5 @@
 import { type ExtensionAPI, UserMessageComponent } from "@earendil-works/pi-coding-agent";
-import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 
 // Fullscreen-only integration with Pi 1.10's private layout. Do not patch any
 // prototypes: the existing compact-user-prompts renderer remains independent.
@@ -41,17 +41,27 @@ export default function stickyPrompt(pi: ExtensionAPI) {
             }
             position += child.render(contentWidth).length;
           }
-          if (!selected) return [""];
-          // Never allow prompt-supplied terminal control sequences into the UI.
+          if (!selected) return [];
+          // Preserve line breaks, but never pass terminal control sequences through.
           const clean = selected.replace(/\x1b\][^\x07]*(?:\x07|\x1b\\)/g, " ")
             .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, " ")
-            .replace(/[\x00-\x1f\x7f-\x9f]/g, " ").replace(/\s+/g, " ").trim();
-          const text = truncateToWidth(theme.fg("accent", "❯ ") + theme.fg("userMessageText", clean), width, "…");
-          return [theme.bg("userMessageBg", text + " ".repeat(Math.max(0, width - visibleWidth(text))))];
+            .replace(/\r\n?/g, "\n").replace(/\t/g, "    ")
+            .replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g, " ");
+          const wrapped = wrapTextWithAnsi(`❯ ${clean}`, Math.max(1, width));
+          const lines = wrapped.slice(0, 5);
+          if (wrapped.length > 5) {
+            lines[4] = truncateToWidth(lines[4], Math.max(0, width - 1), "") + "…";
+          }
+          return lines.map((line, index) => {
+            const text = index === 0 && line.startsWith("❯ ")
+              ? theme.fg("accent", "❯ ") + theme.fg("userMessageText", line.slice(2))
+              : theme.fg("userMessageText", line);
+            return theme.bg("userMessageBg", text + " ".repeat(Math.max(0, width - visibleWidth(text))));
+          });
         },
         invalidate() {},
       };
-      const entry = { component: header, basis: 1, grow: 0, shrink: 0, minSize: 1, maxSize: 1 };
+      const entry = { component: header, basis: "auto", grow: 0, shrink: 1, minSize: 0 };
       entries.unshift(entry);
       root.children.unshift(header);
       // Scroll-only frames normally reuse component output. Drop only our
